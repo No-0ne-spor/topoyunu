@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Fruit Merge: Kawaii Edition Mobile</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: linear-gradient(45deg, #ff9a9e 0%, #fad0c4 99%, #fad0c4 100%);
+            background-size: 400% 400%;
+            animation: gradientBG 15s ease infinite;
+            font-family: 'Fredoka One', cursive;
+            user-select: none;
+            -webkit-user-select: none; /* Safari için seçim engelleme */
+            color: white;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            width: 100vw;
+            touch-action: none; /* Mobilde kaydırmayı ve zoom'u engelle */
+        }
+
+        @keyframes gradientBG {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        #scalable-wrapper {
+            position: relative;
+            width: 600px;
+            height: 800px;
+            transform-origin: center center;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.3);
+            border-radius: 20px;
+        }
+
+        /* --- ARAYÜZ (UI) --- */
+        /* Varsayılan (Masaüstü) Düzeni */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: -140px;
+            width: 880px;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            padding-top: 20px;
+            z-index: 10;
+        }
+
+        .left-panels {
+            position: absolute;
+            left: -120px;
+            top: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .right-panels {
+            position: absolute;
+            right: -120px;
+            top: 20px;
+        }
+
+        .panel {
+            background: rgba(255, 255, 255, 0.25);
+            backdrop-filter: blur(8px);
+            padding: 10px 20px;
+            border-radius: 20px;
+            box-shadow: 0 8px 32px rgba(31, 38, 135, 0.2);
+            border: 2px solid rgba(255, 255, 255, 0.4);
+            text-align: center;
+            width: 100px;
+            transition: transform 0.2s;
+            height: fit-content;
+            pointer-events: auto;
+        }
+
+        .panel:hover { transform: scale(1.05); }
+        .panel h2 { margin: 0; font-size: 14px; color: #fff; text-shadow: 1px 1px 2px rgba(0,0,0,0.1); letter-spacing: 1px; }
+        .score-val { font-size: 28px; color: #fff; text-shadow: 2px 2px 0px rgba(0,0,0,0.1); }
+
+        #next-ball-preview {
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            margin: 5px auto 0 auto;
+            border: 3px solid rgba(255,255,255,0.5);
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.2);
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            background-size: contain;
+        }
+
+        /* --- MOBİL İÇİN DÜZENLEMELER (Media Query) --- */
+        @media (max-width: 900px) {
+            /* Mobilde UI panellerini oyunun içine al */
+            #ui-layer {
+                left: 0;
+                width: 100%; /* Sadece oyun alanı genişliği */
+                padding: 15px;
+                box-sizing: border-box;
+            }
+
+            .left-panels {
+                position: static; /* Absolute iptal */
+                flex-direction: row; /* Yan yana diz */
+                gap: 10px;
+                margin: 0;
+            }
+
+            .right-panels {
+                position: static;
+                margin: 0;
+            }
+
+            /* Panelleri biraz daha kompakt yap */
+            .panel {
+                width: auto;
+                min-width: 70px;
+                padding: 8px 12px;
+                border-radius: 15px;
+            }
+
+            .panel h2 { font-size: 12px; }
+            .score-val { font-size: 20px; }
+            
+            #scalable-wrapper {
+                box-shadow: none; /* Mobilde gölgeye gerek yok, tam ekran hissi */
+            }
+        }
+
+        #game-container {
+            width: 100%;
+            height: 100%;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            overflow: hidden;
+        }
+        
+        canvas {
+            border-radius: 20px;
+            cursor: pointer; /* Mobilde dokunma hissi için */
+            display: block;
+            touch-action: none;
+        }
+
+        #game-over-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(45, 52, 54, 0.95);
+            border-radius: 20px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.4s ease;
+        }
+
+        #game-over-screen.visible {
+            opacity: 1;
+            pointer-events: all;
+        }
+
+        #game-over-screen h1 {
+            font-size: 50px;
+            margin-bottom: 10px;
+            color: #ff7675;
+            text-shadow: 4px 4px 0px #2d3436;
+            text-align: center;
+        }
+
+        #restart-btn {
+            padding: 15px 40px;
+            font-family: 'Fredoka One', cursive;
+            font-size: 24px;
+            background: #00cec9;
+            color: white;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 6px 0 #00b894;
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+
+        #restart-btn:active {
+            transform: translateY(6px);
+            box-shadow: 0 0 0 #00b894;
+        }
+        
+        #sound-hint {
+            position: absolute;
+            bottom: 10px; /* Mobilde biraz daha yukarı */
+            width: 100%;
+            text-align: center;
+            font-size: 14px;
+            opacity: 0.8;
+            color: white;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.5);
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="scalable-wrapper">
+        
+        <div id="ui-layer">
+            <div class="left-panels">
+                <div class="panel">
+                    <h2>PUAN</h2>
+                    <div id="score" class="score-val">0</div>
+                </div>
+                <div class="panel">
+                    <h2>REKOR</h2>
+                    <div id="high-score" class="score-val">0</div>
+                </div>
+            </div>
+
+            <div class="right-panels">
+                <div class="panel">
+                    <h2>SIRADAKİ</h2>
+                    <div id="next-ball-preview"></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="game-over-screen">
+            <h1>OYUN BİTTİ!</h1>
+            <p style="font-size: 24px; margin-bottom: 20px; color: white;">Skorun: <span id="final-score">0</span></p>
+            <button id="restart-btn" onclick="location.reload()">TEKRAR DENE</button>
+        </div>
+        
+        <div id="game-container"></div>
+        <div id="sound-hint">🔊 Sesi açmak için ekrana dokun</div>
+    </div>
+
+    <script>
+        const Engine = Matter.Engine,
+              Render = Matter.Render,
+              Runner = Matter.Runner,
+              Bodies = Matter.Bodies,
+              World = Matter.World,
+              Events = Matter.Events,
+              Body = Matter.Body,
+              Vector = Matter.Vector,
+              Composite = Matter.Composite;
+
+        const GAME_WIDTH = 600;
+        const GAME_HEIGHT = 800;
+        const DEADLINE_Y = 250; // Mobilde üstte UI olacağı için çizgiyi biraz daha aşağı çektim
+
+        // --- GELİŞMİŞ MOBİL ÖLÇEKLEME ---
+        function resizeGame() {
+            const wrapper = document.getElementById('scalable-wrapper');
+            const windowWidth = window.innerWidth;
+            const windowHeight = window.innerHeight;
+            
+            // Eğer ekran 900px'den darsa (Mobil/Tablet Portre), sadece oyun genişliğini (600px) hedefle
+            // Değilse, yan panellerle birlikte 900px'i hedefle
+            const isMobile = windowWidth < 900;
+            const targetWidth = isMobile ? 600 : 900;
+            
+            // Yükseklik her zaman oyunun yüksekliği + biraz boşluk
+            const targetHeight = 820; 
+
+            // Ölçekleme oranını hesapla
+            const scaleX = windowWidth / targetWidth;
+            const scaleY = windowHeight / targetHeight;
+            
+            // Ekrana sığması için en küçük oranı seç
+            // Mobilde kenar boşluklarını minimuma indir (0.98), masaüstünde ferah bırak (0.95)
+            let scale = Math.min(scaleX, scaleY) * (isMobile ? 0.98 : 0.95);
+            
+            if (scale > 1) scale = 1;
+
+            wrapper.style.transform = `scale(${scale})`;
+        }
+
+        window.addEventListener('resize', resizeGame);
+        // Oryantasyon değişimi için ek dinleyici
+        window.addEventListener('orientationchange', () => setTimeout(resizeGame, 100));
+        resizeGame();
+
+        // Renkler ve Yüzler
+        const BALL_TYPES = [
+            { radius: 22, color: '#ff7675', score: 10, face: 'happy' },   
+            { radius: 32, color: '#fdcb6e', score: 20, face: 'neutral' }, 
+            { radius: 44, color: '#ffeaa7', score: 40, face: 'wink' },     
+            { radius: 58, color: '#55efc4', score: 80, face: 'happy' },    
+            { radius: 74, color: '#74b9ff', score: 160, face: 'uwu' },     
+            { radius: 92, color: '#a29bfe', score: 320, face: 'neutral' }, 
+            { radius: 112, color: '#fd79a8', score: 640, face: 'wink' },   
+            { radius: 134, color: '#6c5ce7', score: 1280, face: 'uwu' },   
+            { radius: 160, color: '#e17055', score: 2560, face: 'happy' }  
+        ];
+
+        let engine, world, render, runner;
+        let score = 0;
+        let highScore = localStorage.getItem('fruitMergeHighScore') || 0;
+        let currentBall = null;
+        let nextBallIndex = 0;
+        let isDropping = false;
+        let isGameOver = false;
+        let mouseTargetX = GAME_WIDTH / 2;
+        let gameOverTimer = 0;
+
+        let particles = [];
+        let floatingTexts = [];
+
+        const scoreElement = document.getElementById('score');
+        const highScoreElement = document.getElementById('high-score');
+        const nextBallPreview = document.getElementById('next-ball-preview');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const finalScoreElement = document.getElementById('final-score');
+
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        
+        function playSound(type) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            
+            osc.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            const now = audioCtx.currentTime;
+
+            if (type === 'merge') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(400, now);
+                osc.frequency.exponentialRampToValueAtTime(800, now + 0.1);
+                gainNode.gain.setValueAtTime(0.3, now);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                osc.start(now);
+                osc.stop(now + 0.1);
+            } else if (type === 'drop') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(200, now);
+                osc.frequency.exponentialRampToValueAtTime(50, now + 0.1);
+                gainNode.gain.setValueAtTime(0.2, now);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                osc.start(now);
+                osc.stop(now + 0.1);
+            } else if (type === 'gameover') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(100, now);
+                osc.frequency.linearRampToValueAtTime(50, now + 0.5);
+                gainNode.gain.setValueAtTime(0.3, now);
+                gainNode.gain.linearRampToValueAtTime(0.01, now + 0.5);
+                osc.start(now);
+                osc.stop(now + 0.5);
+            }
+        }
+
+        function createParticles(x, y, color) {
+            for(let i=0; i<8; i++) {
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 10,
+                    vy: (Math.random() - 0.5) * 10,
+                    life: 1.0,
+                    color: color,
+                    size: Math.random() * 4 + 2
+                });
+            }
+        }
+
+        function createFloatingText(x, y, text) {
+            floatingTexts.push({
+                x: x,
+                y: y,
+                text: text,
+                life: 1.0,
+                vy: -2 
+            });
+        }
+
+        function initGame() {
+            highScoreElement.innerText = highScore;
+
+            engine = Engine.create();
+            world = engine.world;
+            engine.gravity.y = 1.4;
+
+            render = Render.create({
+                element: document.getElementById('game-container'),
+                engine: engine,
+                options: {
+                    width: GAME_WIDTH,
+                    height: GAME_HEIGHT,
+                    wireframes: false,
+                    background: 'transparent',
+                    pixelRatio: window.devicePixelRatio
+                }
+            });
+
+            const wallOptions = { 
+                isStatic: true, 
+                restitution: 0.2, 
+                friction: 0.1,
+                render: { fillStyle: '#636e72', opacity: 0.8 } 
+            };
+
+            const walls = [
+                Bodies.rectangle(GAME_WIDTH / 2, GAME_HEIGHT + 40, GAME_WIDTH, 100, wallOptions),
+                Bodies.rectangle(-40, GAME_HEIGHT / 2, 100, GAME_HEIGHT * 2, wallOptions),
+                Bodies.rectangle(GAME_WIDTH + 40, GAME_HEIGHT / 2, 100, GAME_HEIGHT * 2, wallOptions)
+            ];
+            World.add(world, walls);
+
+            Events.on(render, 'afterRender', function() {
+                const ctx = render.context;
+
+                const bodies = Composite.allBodies(world);
+                bodies.forEach(body => {
+                    if (body.gameBallIndex !== undefined) {
+                        drawFace(ctx, body);
+                    }
+                });
+
+                for(let i = particles.length - 1; i >= 0; i--) {
+                    let p = particles[i];
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.life -= 0.05;
+                    
+                    if(p.life <= 0) {
+                        particles.splice(i, 1);
+                    } else {
+                        ctx.globalAlpha = p.life;
+                        ctx.fillStyle = p.color;
+                        ctx.beginPath();
+                        ctx.arc(p.x, p.y, p.size, 0, Math.PI*2);
+                        ctx.fill();
+                        ctx.globalAlpha = 1;
+                    }
+                }
+
+                ctx.font = "bold 24px 'Fredoka One', sans-serif";
+                ctx.fillStyle = "white";
+                ctx.strokeStyle = "black";
+                ctx.lineWidth = 2;
+                ctx.textAlign = "center";
+                
+                for(let i = floatingTexts.length - 1; i >= 0; i--) {
+                    let t = floatingTexts[i];
+                    t.y += t.vy;
+                    t.life -= 0.02;
+
+                    if(t.life <= 0) {
+                        floatingTexts.splice(i, 1);
+                    } else {
+                        ctx.globalAlpha = t.life;
+                        ctx.strokeText(t.text, t.x, t.y);
+                        ctx.fillText(t.text, t.x, t.y);
+                        ctx.globalAlpha = 1;
+                    }
+                }
+
+                if (!isGameOver) {
+                    drawDashedLine(ctx);
+                }
+
+                if (currentBall && !isDropping && !isGameOver) {
+                    ctx.beginPath();
+                    ctx.moveTo(currentBall.position.x, currentBall.position.y + currentBall.circleRadius);
+                    ctx.lineTo(currentBall.position.x, GAME_HEIGHT);
+                    ctx.strokeStyle = "rgba(255, 255, 255, 0.3)";
+                    ctx.setLineDash([5, 5]);
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+            });
+
+            Render.run(render);
+            runner = Runner.create();
+            Runner.run(runner, engine);
+
+            addEventListeners();
+            Events.on(engine, 'beforeUpdate', gameLoop);
+
+            nextBallIndex = Math.floor(Math.random() * 4);
+            updateNextBallUI();
+            spawnNextBall();
+        }
+
+        function drawFace(ctx, body) {
+            const type = BALL_TYPES[body.gameBallIndex];
+            const radius = body.circleRadius;
+            
+            ctx.translate(body.position.x, body.position.y);
+            ctx.rotate(body.angle);
+
+            ctx.fillStyle = "rgba(0,0,0,0.6)";
+            
+            if (type.face === 'happy') {
+                ctx.beginPath(); ctx.arc(-radius*0.3, -radius*0.1, radius*0.1, 0, Math.PI*2); ctx.fill();
+                ctx.beginPath(); ctx.arc(radius*0.3, -radius*0.1, radius*0.1, 0, Math.PI*2); ctx.fill();
+                ctx.beginPath(); ctx.arc(0, 0, radius*0.3, 0, Math.PI); ctx.stroke();
+            } else if (type.face === 'wink') {
+                ctx.beginPath(); ctx.moveTo(-radius*0.4, -radius*0.1); ctx.lineTo(-radius*0.2, -radius*0.1); ctx.lineWidth=2; ctx.stroke();
+                ctx.beginPath(); ctx.arc(radius*0.3, -radius*0.1, radius*0.1, 0, Math.PI*2); ctx.fill();
+                ctx.beginPath(); ctx.arc(0, radius*0.1, radius*0.2, 0, Math.PI); ctx.fill();
+            } else if (type.face === 'uwu') {
+                 ctx.beginPath(); ctx.arc(-radius*0.3, -radius*0.05, radius*0.1, Math.PI, 0); ctx.stroke();
+                 ctx.beginPath(); ctx.arc(radius*0.3, -radius*0.05, radius*0.1, Math.PI, 0); ctx.stroke();
+                 ctx.beginPath(); ctx.arc(0, radius*0.1, radius*0.1, 0, Math.PI); ctx.fill();
+            } else {
+                ctx.beginPath(); ctx.arc(-radius*0.3, -radius*0.1, radius*0.1, 0, Math.PI*2); ctx.fill();
+                ctx.beginPath(); ctx.arc(radius*0.3, -radius*0.1, radius*0.1, 0, Math.PI*2); ctx.fill();
+                ctx.beginPath(); ctx.moveTo(-radius*0.1, radius*0.2); ctx.lineTo(radius*0.1, radius*0.2); ctx.stroke();
+            }
+
+            ctx.fillStyle = "rgba(255,255,255,0.3)";
+            ctx.beginPath();
+            ctx.arc(-radius*0.4, -radius*0.4, radius*0.2, 0, Math.PI*2);
+            ctx.fill();
+
+            ctx.rotate(-body.angle);
+            ctx.translate(-body.position.x, -body.position.y);
+        }
+
+        function drawDashedLine(ctx) {
+            ctx.beginPath();
+            ctx.moveTo(0, DEADLINE_Y);
+            ctx.lineTo(GAME_WIDTH, DEADLINE_Y);
+            
+            if (gameOverTimer > 0) {
+                const alpha = Math.abs(Math.sin(Date.now() / 150)); 
+                ctx.strokeStyle = `rgba(255, 80, 80, ${alpha})`;
+                ctx.lineWidth = 4;
+            } else {
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+                ctx.lineWidth = 2;
+            }
+            
+            ctx.setLineDash([10, 10]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            
+            ctx.fillStyle = "rgba(255,255,255,0.5)";
+            ctx.font = "14px Arial";
+            ctx.fillText("LIMIT", 30, DEADLINE_Y - 5);
+        }
+
+        function gameLoop() {
+            if (isGameOver) return;
+
+            if (currentBall && !isDropping) {
+                const currentX = currentBall.position.x;
+                const newX = currentX + (mouseTargetX - currentX) * 0.2; 
+                Body.setPosition(currentBall, { x: newX, y: 60 });
+                Body.setVelocity(currentBall, { x: 0, y: 0 });
+                Body.setAngularVelocity(currentBall, 0);
+            }
+
+            if (!isDropping) {
+                const bodies = Composite.allBodies(world);
+                let danger = false;
+
+                for (let body of bodies) {
+                    if (body.isStatic || body.isSensor || body === currentBall) continue;
+                    if (body.position.y < DEADLINE_Y) {
+                        danger = true;
+                        break;
+                    }
+                }
+
+                if (danger) {
+                    gameOverTimer += 16.6;
+                    if (gameOverTimer > 3000) triggerGameOver();
+                } else {
+                    gameOverTimer = 0;
+                }
+            }
+        }
+
+        function triggerGameOver() {
+            isGameOver = true;
+            playSound('gameover');
+            Runner.stop(runner);
+            finalScoreElement.innerText = score;
+            
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('fruitMergeHighScore', highScore);
+                highScoreElement.innerText = highScore;
+            }
+            
+            gameOverScreen.classList.add('visible');
+        }
+
+        function updateNextBallUI() {
+            const type = BALL_TYPES[nextBallIndex];
+            nextBallPreview.style.backgroundColor = type.color;
+            nextBallPreview.style.transform = `scale(${0.6 + nextBallIndex * 0.1})`;
+        }
+
+        function createBall(x, y, typeIndex, isInteractive) {
+            const type = BALL_TYPES[typeIndex];
+            const ball = Bodies.circle(x, y, type.radius, {
+                restitution: 0.3,
+                friction: 0.1,
+                density: 0.002 * (typeIndex + 1),
+                render: { fillStyle: type.color },
+                gameBallIndex: typeIndex,
+                isMerging: false
+            });
+
+            if (isInteractive) {
+                Body.setStatic(ball, true);
+                ball.isSensor = true;
+            }
+
+            World.add(world, ball);
+            return ball;
+        }
+
+        function spawnNextBall() {
+            if (isGameOver) return;
+            currentBall = createBall(GAME_WIDTH / 2, 60, nextBallIndex, true);
+            nextBallIndex = Math.floor(Math.random() * 4);
+            updateNextBallUI();
+            isDropping = false;
+        }
+
+        function addEventListeners() {
+            const wrapper = document.getElementById('scalable-wrapper');
+            const gameContainer = document.getElementById('game-container');
+
+            function getGameCoordinates(clientX) {
+                const rect = gameContainer.getBoundingClientRect();
+                const relativeX = clientX - rect.left;
+                const scaleFactor = GAME_WIDTH / rect.width;
+                return relativeX * scaleFactor;
+            }
+
+            // MOUSE EVENTS
+            window.addEventListener('mousemove', (event) => {
+                if (isGameOver) return;
+                let target = getGameCoordinates(event.clientX);
+                
+                if (currentBall) {
+                    const r = currentBall.circleRadius;
+                    if (target < r) target = r;
+                    if (target > GAME_WIDTH - r) target = GAME_WIDTH - r;
+                }
+                mouseTargetX = target;
+            });
+
+            // CLICK / TOUCH START
+            const handleInput = (e) => {
+                // Eğer ses henüz başlatılmamışsa, kullanıcı etkileşimi ile başlat
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                
+                // Panel tıklamalarını yoksay
+                if (e.target.closest('.panel')) return;
+
+                // Mobilde tıklama koordinatını güncelle (bazen touchmove olmadan direkt tıklanabiliyor)
+                let clientX;
+                if(e.type === 'touchstart') {
+                    clientX = e.touches[0].clientX;
+                    let target = getGameCoordinates(clientX);
+                    if (currentBall) {
+                        const r = currentBall.circleRadius;
+                        if (target < r) target = r;
+                        if (target > GAME_WIDTH - r) target = GAME_WIDTH - r;
+                    }
+                    mouseTargetX = target;
+                    // Mobilde dokununca topun hemen oraya ışınlanmasını sağla (daha iyi hissiyat)
+                    if(currentBall) {
+                        Body.setPosition(currentBall, { x: mouseTargetX, y: 60 });
+                    }
+                }
+
+                if (currentBall && !isDropping && !isGameOver) {
+                    playSound('drop');
+                    isDropping = true;
+                    Body.setStatic(currentBall, false);
+                    currentBall.isSensor = false;
+                    Body.setVelocity(currentBall, { x: 0, y: 15 });
+                    currentBall = null;
+                    setTimeout(spawnNextBall, 800);
+                }
+            };
+
+            window.addEventListener('mousedown', handleInput);
+            window.addEventListener('touchstart', (e) => {
+                // Prevent default scrolling davranışını engellemek oyunun kontrolü için önemli
+                // Ancak "passive: false" kullanmalıyız.
+                // handleInput içinde preventDefault yapmıyoruz ki butonlara tıklanabilsin.
+                handleInput(e);
+            }, {passive: false});
+            
+            // TOUCH MOVE
+            window.addEventListener('touchmove', (e) => {
+                if(isGameOver) return;
+                e.preventDefault(); // Sayfanın kaymasını engelle
+                
+                let clientX = e.touches[0].clientX;
+                let target = getGameCoordinates(clientX);
+                
+                 if (currentBall) {
+                    const r = currentBall.circleRadius;
+                    if (target < r) target = r;
+                    if (target > GAME_WIDTH - r) target = GAME_WIDTH - r;
+                }
+                mouseTargetX = target;
+            }, {passive: false});
+
+            Events.on(engine, 'collisionStart', (event) => {
+                if (isGameOver) return;
+                event.pairs.forEach((pair) => {
+                    const { bodyA, bodyB } = pair;
+                    if (bodyA.gameBallIndex !== undefined && 
+                        bodyA.gameBallIndex === bodyB.gameBallIndex &&
+                        !bodyA.isMerging && !bodyB.isMerging) {
+                        
+                        if (bodyA.gameBallIndex < BALL_TYPES.length - 1) {
+                            bodyA.isMerging = true;
+                            bodyB.isMerging = true;
+
+                            const midX = (bodyA.position.x + bodyB.position.x) / 2;
+                            const midY = (bodyA.position.y + bodyB.position.y) / 2;
+                            const nextIndex = bodyA.gameBallIndex + 1;
+
+                            World.remove(world, [bodyA, bodyB]);
+                            
+                            const newBall = createBall(midX, midY, nextIndex, false);
+                            
+                            playSound('merge');
+                            createParticles(midX, midY, BALL_TYPES[nextIndex].color);
+                            
+                            const points = BALL_TYPES[nextIndex].score;
+                            score += points;
+                            scoreElement.innerText = score;
+                            
+                            createFloatingText(midX, midY, "+" + points);
+                            
+                            scoreElement.style.transform = "scale(1.3)";
+                            setTimeout(()=> scoreElement.style.transform = "scale(1)", 100);
+
+                            const allBodies = Composite.allBodies(world);
+                            allBodies.forEach(b => {
+                                if (b !== newBall && !b.isStatic) {
+                                    const delta = Vector.sub(b.position, newBall.position);
+                                    const dist = Vector.magnitude(delta);
+                                    if(dist < 250) {
+                                        const force = Vector.mult(Vector.normalise(delta), 0.05 * b.mass);
+                                        Body.applyForce(b, b.position, force);
+                                    }
+                                }
+                            });
+                        }
+                    }
+                });
+            });
+        }
+
+        initGame();
+
+    </script>
+</body>
+</html>
